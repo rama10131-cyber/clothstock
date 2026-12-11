@@ -2338,13 +2338,15 @@ var qrcode = function() {
 </script>
 </head>
 <body>
-<header><div><h1>ClothStock</h1><small>Warehouse inventory · works offline</small></div><button onclick="openScan()">Scan</button></header>
+<header><div><h1>ClothStock</h1><small id="hsub">Warehouse inventory · works offline</small></div><button id="scanbtn" onclick="openScan()">Scan</button></header>
 <main id="app"></main>
 <nav id="nav"></nav>
 <script>
 var KEY="clothstock_v2";
 var db={rolls:[],gar:[],tx:[],audits:[],seq:{f:0,g:0},set:{lowM:10,lowG:10},lastBackup:null};
 try{var s0=localStorage.getItem(KEY);if(s0){var d0=JSON.parse(s0);for(var k in d0)db[k]=d0[k]}}catch(e){}
+function migrate(){db.seq=db.seq||{f:0,g:0};db.seq.t=db.seq.t||0;db.set=db.set||{lowM:10,lowG:10};if(db.set.welcomed===undefined&&(db.rolls.length||db.gar.length||db.tx.length))db.set.welcomed=true;db.tx.slice().reverse().forEach(function(x){if(!x.i)x.i=++db.seq.t})}
+migrate();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast("Could not save. Storage full or blocked.",1)}}
 function esc(s){var d=document.createElement("div");d.textContent=String(s==null?"":s);return d.innerHTML}
 function $(i){return document.getElementById(i)}
@@ -2352,9 +2354,13 @@ function v(i){return $(i).value.trim()}
 function pad(n,l){return String(n).padStart(l,"0")}
 function ts(){var d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1,2)+"-"+pad(d.getDate(),2)+" "+pad(d.getHours(),2)+":"+pad(d.getMinutes(),2)}
 function r2(n){return Math.round(n*100)/100}
+function money(n){return "₹"+(Number(n)||0).toLocaleString("en-IN",{maximumFractionDigits:2})}
+function rv(r){return r2(r.len*(r.ppm||0))}
+function gv(g){return r2(g.qty*(g.price||0))}
+function totalValue(){return r2(actR().reduce(function(a,r){return a+rv(r)},0)+actG().reduce(function(a,g){return a+gv(g)},0))}
 function toast(m,bad){var e=document.createElement("div");e.className="toast"+(bad?" bad":"");e.textContent=m;document.body.appendChild(e);setTimeout(function(){e.remove()},2400)}
 function ask(msg,fn){var o=document.createElement("div");o.className="ov";o.innerHTML='<div class="card"><p style="margin-top:0">'+esc(msg)+'</p><div class="row2"><button class="btn alt" id="n">Cancel</button><button class="btn red" id="y">Confirm</button></div></div>';document.body.appendChild(o);o.querySelector("#n").onclick=function(){o.remove()};o.querySelector("#y").onclick=function(){o.remove();fn()}}
-function log(type,item,m,p,note){db.tx.unshift({t:ts(),type:type,item:item,m:m||0,p:p||0,note:note||""});db.tx=db.tx.slice(0,3000)}
+function log(type,item,m,p,note,val,party,date){db.tx.unshift({t:(date&&date!==ts().slice(0,10)?date+" 00:00":ts()),type:type,item:item,m:m||0,p:p||0,note:note||"",v:val||0,party:party||"",i:(db.seq.t=(db.seq.t||0)+1)});db.tx=db.tx.slice(0,3000)}
 function qtxt(x){return x.m?(x.m>0?"+":"")+x.m+" m":x.p?(x.p>0?"+":"")+x.p:"-"}
 var st={tab:"home",sel:null,sub:null,form:false,q:"",arch:false,per:"d"};
 function go(t,sel,sub){st.tab=t;st.sel=sel||null;st.sub=sub||null;st.form=false;st.q="";render();window.scrollTo(0,0)}
@@ -2374,51 +2380,51 @@ function home(){
   var h='';
   var old=!db.lastBackup||(Date.now()-db.lastBackup>7*864e5);
   if(old&&(rs.length||gs.length))h+='<div class="card" style="background:var(--warnbg);color:var(--warn)"><b>Backup reminder</b><div style="font-size:13px">No backup in the last 7 days. Your data lives only on this phone.</div><button class="btn alt" onclick="go(\'more\',null,\'bak\')">Back up now</button></div>';
-  h+='<div class="grid"><div class="stat"><b>'+rs.length+'</b><span>Fabric rolls</span></div><div class="stat"><b>'+r2(m)+' m</b><span>Total fabric</span></div><div class="stat"><b>'+gs.reduce(function(a,g){return a+g.qty},0)+'</b><span>Garment units</span></div><div class="stat"><b style="color:var(--red)">'+lows+'</b><span>Low stock</span></div></div>';
+  h+='<div class="grid"><div class="stat"><b>'+rs.length+'</b><span>Fabric rolls</span></div><div class="stat"><b>'+r2(m)+' m</b><span>Total fabric</span></div><div class="stat"><b>'+gs.reduce(function(a,g){return a+g.qty},0)+'</b><span>Garment units</span></div><div class="stat"><b style="color:var(--red)">'+lows+'</b><span>Low stock</span></div><div class="stat" style="grid-column:1/-1"><b>'+money(totalValue())+'</b><span>Total stock value (from prices you entered)</span></div></div>';
   h+='<div class="card"><h2>Quick actions</h2><div class="row2"><button class="btn" style="margin:0" onclick="go(\'fabric\');st.form=true;render()">+ Receive roll</button><button class="btn" style="margin:0" onclick="go(\'garments\');st.form=true;render()">+ Add garment</button><button class="btn alt" style="margin:0" onclick="openScan()">Scan item</button><button class="btn alt" style="margin:0" onclick="go(\'audit\')">Verify stock</button><button class="btn alt" style="margin:0" onclick="go(\'more\',null,\'loc\')">Locations</button><button class="btn alt" style="margin:0" onclick="go(\'more\',null,\'rep\')">Reports</button></div></div>';
   var al=rs.filter(lowR).map(function(r){return '<div class="item" onclick="go(\'fabric\',\''+r.id+'\')"><div><b>'+r.id+'</b> '+esc(r.name)+' '+esc(r.colour)+'</div><span class="pill low">'+r.len+' m</span></div>'}).concat(gs.filter(lowG).map(function(g){return '<div class="item" onclick="go(\'garments\',\''+g.id+'\')"><div><b>'+g.id+'</b> '+esc(g.product)+' '+esc(g.size)+' '+esc(g.colour)+'</div><span class="pill low">'+g.qty+' '+esc(g.unit)+'</span></div>'}));
   if(al.length)h+='<div class="card"><h2>Low stock alerts</h2>'+al.join("")+'</div>';
   h+='<div class="card"><h2>Recent movements</h2>'+(db.tx.length?db.tx.slice(0,8).map(txl).join(""):'<div class="empty">No movements yet. Receive your first roll to start.</div>')+'</div>';
   return h;
 }
-function txl(t){return '<div class="tx"><b style="color:var(--ink)">'+esc(t.type)+'</b> · '+esc(t.item)+' · '+esc(qtxt(t))+'<br>'+esc(t.t)+(t.note?' · '+esc(t.note):'')+'</div>'}
+function txl(t){return '<div class="tx"><b style="color:var(--ink)">'+esc(t.type)+'</b> · '+esc(t.item)+' · '+esc(qtxt(t))+'<br>'+esc(t.t)+(t.party?' · '+esc(t.party):'')+(t.note?' · '+esc(t.note):'')+'</div>'}
 
 /* ---------- Fabric ---------- */
 function fabric(){
   if(st.sel)return rollDetail();
   var h='<button class="btn" style="margin:0 0 12px" onclick="st.form=!st.form;render()">'+(st.form?"Close form":"+ Receive new roll(s)")+'</button>';
-  if(st.form)h+='<div class="card"><h2>Receive fabric</h2><label>Fabric name</label><input id="fn" placeholder="Cotton"><label>Colour</label><input id="fc" placeholder="Navy Blue"><label>Roll lengths in metres (separate with commas for many rolls)</label><input id="fl" placeholder="85, 92, 78, 100" inputmode="text"><div class="row2"><div><label>Weight per roll (kg, optional)</label><input id="fk" type="number" inputmode="decimal"></div><div><label>Location</label><input id="floc" list="locs" placeholder="Zone A / Rack 01"></div></div><label>Supplier</label><input id="fs" list="sups">'+dl()+dls()+'<button class="btn" onclick="saveRolls()">Save rolls</button></div>';
+  if(st.form)h+='<div class="card"><h2>Receive fabric</h2><label>Fabric name</label><input id="fn" placeholder="Cotton"><label>Colour</label><input id="fc" placeholder="Navy Blue"><label>Roll lengths in metres (separate with commas for many rolls)</label><input id="fl" placeholder="85, 92, 78, 100" inputmode="text"><label>Date received</label><input id="fd" type="date" value="'+todayStr()+'"><div class="row2"><div><label>Weight per roll (kg, optional)</label><input id="fk" type="number" inputmode="decimal"></div><div><label>Location</label><input id="floc" list="locs" placeholder="Zone A / Rack 01"></div></div><div class="row2"><div><label>Supplier</label><input id="fs" list="sups"></div><div><label>Price per metre (₹)</label><input id="fp" type="number" inputmode="decimal" placeholder="optional"></div></div>'+dl()+dls()+'<button class="btn" onclick="saveRolls()">Save rolls</button></div>';
   h+='<input placeholder="Search ID, fabric, colour, location" value="'+esc(st.q)+'" oninput="st.q=this.value;$(\'lst\').innerHTML=rlist()"><div class="seg"><button class="'+(st.arch?"":"on")+'" onclick="st.arch=false;render()">Active</button><button class="'+(st.arch?"on":"")+'" onclick="st.arch=true;render()">Archived</button></div><div class="card" id="lst">'+rlist()+'</div>';
   return h;
 }
 function rlist(){
   var q=st.q.toLowerCase(),rs=db.rolls.filter(function(r){return (r.status==="active")!==st.arch&&(r.id+r.name+r.colour+r.loc).toLowerCase().indexOf(q)>-1});
   var tot=rs.reduce(function(a,r){return a+r.len},0);
-  return '<h2>'+rs.length+' rolls · '+r2(tot)+' m</h2>'+(rs.length?rs.map(function(r){return '<div class="item" onclick="go(\'fabric\',\''+r.id+'\')"><div><b>'+r.id+'</b> · '+esc(r.name)+' '+esc(r.colour)+'<small>'+esc(r.loc||"No location")+'</small></div><span class="pill '+(lowR(r)?"low":"ok")+'">'+r.len+' m</span></div>'}).join(""):'<div class="empty">Nothing here</div>');
+  return '<h2>'+rs.length+' rolls · '+r2(tot)+' m</h2>'+(rs.length?rs.map(function(r){return '<div class="item" onclick="go(\'fabric\',\''+r.id+'\')"><div><b>'+r.id+'</b> · '+esc(r.name)+' '+esc(r.colour)+'<small>'+esc(r.loc||"No location")+(r.ppm?" · "+money(r.ppm)+"/m":"")+'</small></div><span class="pill '+(lowR(r)?"low":"ok")+'">'+r.len+' m</span></div>'}).join(""):'<div class="empty">Nothing here</div>');
 }
-function addRoll(o){var id="FAB-"+pad(++db.seq.f,5);db.rolls.push({id:id,name:o.name,colour:o.colour,orig:o.len,len:o.len,loc:o.loc,supplier:o.supplier,kg:o.kg||0,date:ts().slice(0,10),status:"active"});log("Stock In",id,o.len,0,o.name+" "+o.colour+(o.supplier?" from "+o.supplier:""));return id}
+function addRoll(o){var id="FAB-"+pad(++db.seq.f,5);db.rolls.push({id:id,name:o.name,colour:o.colour,orig:o.len,len:o.len,loc:o.loc,supplier:o.supplier,kg:o.kg||0,ppm:o.ppm||0,date:o.date||todayStr(),status:"active"});log("Stock In",id,o.len,0,o.name+" "+o.colour+(o.supplier?" from "+o.supplier:""),r2(o.len*(o.ppm||0)),"",o.date);return id}
 function saveRolls(){
   var ls=v("fl").split(/[,\s]+/).map(parseFloat).filter(function(x){return x>0});
   if(!v("fn")||!ls.length){toast("Enter fabric name and at least one length",1);return}
-  ls.forEach(function(l){addRoll({name:v("fn"),colour:v("fc"),len:l,loc:v("floc"),supplier:v("fs"),kg:parseFloat(v("fk"))||0})});
+  var dt=getDate("fd");if(dt===null)return;ls.forEach(function(l){addRoll({date:dt,name:v("fn"),colour:v("fc"),len:l,loc:v("floc"),supplier:v("fs"),kg:parseFloat(v("fk"))||0,ppm:parseFloat(v("fp"))||0})});
   save();st.form=false;toast(ls.length+" roll(s) added");render();
 }
 function rollDetail(){
   var r=R(st.sel);if(!r){go("fabric");return ""}
   var pct=Math.round(r.len/r.orig*100),ed=st.sub==="edit";
-  var h='<div class="card"><h2>'+r.id+(r.status==="archived"?' <span class="pill info">Archived</span>':'')+'</h2><div>'+esc(r.name)+' · '+esc(r.colour)+'</div><div style="color:var(--mute);font-size:12.5px">'+esc(r.loc||"No location")+' · '+esc(r.supplier||"No supplier")+' · '+r.date+(r.kg?' · '+r.kg+' kg':'')+'</div><div class="bar"><i style="width:'+pct+'%"></i></div><div style="font-size:13.5px">Original <b>'+r.orig+' m</b> · Remaining <b>'+r.len+' m</b> · Issued <b>'+r2(r.orig-r.len)+' m</b></div></div>';
+  var h='<div class="card"><h2>'+r.id+(r.status==="archived"?' <span class="pill info">Archived</span>':'')+'</h2><div>'+esc(r.name)+' · '+esc(r.colour)+'</div><div style="color:var(--mute);font-size:12.5px">'+esc(r.loc||"No location")+' · '+esc(r.supplier||"No supplier")+' · '+r.date+(r.kg?' · '+r.kg+' kg':'')+'</div><div class="bar"><i style="width:'+pct+'%"></i></div><div style="font-size:13.5px">Original <b>'+r.orig+' m</b> · Remaining <b>'+r.len+' m</b> · Issued <b>'+r2(r.orig-r.len)+' m</b></div>'+(r.ppm?'<div style="font-size:13.5px;margin-top:4px">Price <b>'+money(r.ppm)+'/m</b> · Stock value <b>'+money(rv(r))+'</b></div>':'')+'</div>';
   if(r.status==="active"){
-    h+='<div class="card"><h2>Stock out / cut fabric</h2><label>Metres to issue</label><input id="cm" type="number" inputmode="decimal"><label>Note (order, customer, cutting job)</label><input id="cn"><button class="btn" onclick="cut()">Issue fabric</button></div>';
-    h+='<div class="card"><h2>Transfer location</h2><input id="tl" list="locs" value="'+esc(r.loc)+'" placeholder="New location">'+dl()+'<button class="btn alt" onclick="moveR()">Transfer</button></div>';
+    h+='<div class="card"><h2>Stock out / cut fabric</h2><label>Metres to issue</label><input id="cm" type="number" inputmode="decimal"><label>Party / customer</label><input id="cp" list="parties" placeholder="Who is taking it?"><label>Date</label><input id="cdt" type="date" value="'+todayStr()+'"><label>Note (order, cutting job)</label><input id="cn">'+dlp()+'<button class="btn" onclick="cut()">Issue fabric</button></div>';
+    h+='<div class="card"><h2>Transfer location</h2><input id="tl" list="locs" value="'+esc(r.loc)+'" placeholder="New location">'+dl()+'<button class="btn alt" onclick="moveR()">Transfer</button></div><div class="card"><h2>Correct stock</h2><label>Actual remaining length (m)</label><input id="sl" type="number" inputmode="decimal" value="'+r.len+'"><button class="btn alt" onclick="setLen()">Update remaining length</button></div>';
   }
   h+='<div class="card"><h2>QR label</h2>'+qr(r.id)+'<div class="empty" style="padding:4px">Screenshot and print, then stick on the roll.</div></div>';
-  h+='<div class="card"><h2>Edit details</h2>'+(ed?'<label>Fabric name</label><input id="en" value="'+esc(r.name)+'"><label>Colour</label><input id="ec" value="'+esc(r.colour)+'"><label>Supplier</label><input id="es" list="sups" value="'+esc(r.supplier)+'">'+dls()+'<button class="btn" onclick="saveEditR()">Save changes</button>':'<button class="btn alt" style="margin:0" onclick="st.sub=\'edit\';render()">Edit name, colour, supplier</button>')+(r.status==="active"?'<button class="btn red" onclick="archR()">Archive roll (finished or discarded)</button>':'<button class="btn alt" onclick="restR()">Restore roll</button>')+'</div>';
-  h+='<div class="card"><h2>History</h2>'+db.tx.filter(function(x){return x.item===r.id}).map(txl).join("")+'</div><button class="btn alt" onclick="go(\'fabric\')">Back</button>';
+  h+='<div class="card"><h2>Edit details</h2>'+(ed?'<label>Fabric name</label><input id="en" value="'+esc(r.name)+'"><label>Colour</label><input id="ec" value="'+esc(r.colour)+'"><label>Supplier</label><input id="es" list="sups" value="'+esc(r.supplier)+'"><label>Price per metre (₹)</label><input id="epr" type="number" inputmode="decimal" value="'+(r.ppm||"")+'">'+dls()+'<button class="btn" onclick="saveEditR()">Save changes</button>':'<button class="btn alt" style="margin:0" onclick="st.sub=\'edit\';render()">Edit name, colour, supplier, price</button>')+(r.status==="active"?'<button class="btn red" onclick="archR()">Archive roll (finished or discarded)</button>':'<button class="btn alt" onclick="restR()">Restore roll</button>')+'<button class="btn red" onclick="askDel()">Delete roll permanently (entered by mistake)</button></div>';
+  h+='<div class="card"><h2>History</h2>'+db.tx.filter(function(x){return x.item===r.id}).map(txe).join("")+'</div><button class="btn alt" onclick="go(\'fabric\')">Back</button>';
   return h;
 }
-function cut(){var r=R(st.sel),m=parseFloat(v("cm"));if(!(m>0)){toast("Enter metres",1);return}if(m>r.len){toast("Only "+r.len+" m available",1);return}r.len=r2(r.len-m);log("Stock Out",r.id,-m,0,v("cn"));if(r.len===0){r.status="archived";toast("Roll finished and archived")}else toast("Issued "+m+" m");save();render()}
+function cut(){var r=R(st.sel),m=parseFloat(v("cm"));if(!(m>0)){toast("Enter metres",1);return}if(m>r.len){toast("Only "+r.len+" m available",1);return}var dt=getDate("cdt");if(dt===null)return;r.len=r2(r.len-m);log("Stock Out",r.id,-m,0,v("cn"),r2(m*(r.ppm||0)),v("cp"),dt);if(r.len===0){r.status="archived";toast("Roll finished and archived")}else toast("Issued "+m+" m");save();render()}
 function moveR(){var r=R(st.sel),l=v("tl");if(!l||l===r.loc){toast("Enter a different location",1);return}log("Transfer",r.id,0,0,(r.loc||"?")+" to "+l);r.loc=l;save();toast("Moved");render()}
-function saveEditR(){var r=R(st.sel);r.name=v("en")||r.name;r.colour=v("ec");r.supplier=v("es");log("Edit",r.id,0,0,"Details changed");save();st.sub=null;render()}
+function saveEditR(){var r=R(st.sel);r.name=v("en")||r.name;r.colour=v("ec");r.supplier=v("es");r.ppm=parseFloat(v("epr"))||0;log("Edit",r.id,0,0,"Details changed");save();st.sub=null;render()}
 function archR(){ask("Archive this roll? Remaining "+R(st.sel).len+" m will leave active stock.",function(){var r=R(st.sel);r.status="archived";log("Archived",r.id,0,0,r.len+" m remaining");save();go("fabric")})}
 function restR(){var r=R(st.sel);r.status="active";log("Restored",r.id,0,0,"");save();render()}
 
@@ -2426,29 +2432,125 @@ function restR(){var r=R(st.sel);r.status="active";log("Restored",r.id,0,0,"");s
 function garments(){
   if(st.sel)return garDetail();
   var h='<button class="btn" style="margin:0 0 12px" onclick="st.form=!st.form;render()">'+(st.form?"Close form":"+ Add garment variant")+'</button>';
-  if(st.form)h+='<div class="card"><h2>New garment variant</h2><label>Product</label><input id="gp" placeholder="T-shirt"><div class="row2"><div><label>Size</label><input id="gs" placeholder="M"></div><div><label>Colour</label><input id="gc" placeholder="Black"></div></div><div class="row2"><div><label>Opening quantity</label><input id="gq" type="number" inputmode="numeric" value="0"></div><div><label>Unit</label><select id="gu"><option>pcs</option><option>bundle</option><option>carton</option></select></div></div><label>Location</label><input id="gl" list="locs">'+dl()+'<button class="btn" onclick="saveGar()">Save</button></div>';
+  if(st.form)h+='<div class="card"><h2>New garment variant</h2><label>Product</label><input id="gp" placeholder="T-shirt"><div class="row2"><div><label>Size</label><input id="gs" placeholder="M"></div><div><label>Colour</label><input id="gc" placeholder="Black"></div></div><div class="row2"><div><label>Opening quantity</label><input id="gq" type="number" inputmode="numeric" value="0"></div><div><label>Unit</label><select id="gu"><option>pcs</option><option>bundle</option><option>carton</option></select></div></div><label>Price per unit (₹)</label><input id="gpr" type="number" inputmode="decimal" placeholder="optional"><label>Location</label><input id="gl" list="locs">'+dl()+'<button class="btn" onclick="saveGar()">Save</button></div>';
   h+='<input placeholder="Search ID, product, size, colour" value="'+esc(st.q)+'" oninput="st.q=this.value;$(\'lst\').innerHTML=glist()"><div class="seg"><button class="'+(st.arch?"":"on")+'" onclick="st.arch=false;render()">Active</button><button class="'+(st.arch?"on":"")+'" onclick="st.arch=true;render()">Archived</button></div><div class="card" id="lst">'+glist()+'</div>';
   return h;
 }
 function glist(){
   var q=st.q.toLowerCase(),gs=db.gar.filter(function(g){return (g.status==="active")!==st.arch&&(g.id+g.product+g.size+g.colour+g.loc).toLowerCase().indexOf(q)>-1});
-  return '<h2>'+gs.length+' variants</h2>'+(gs.length?gs.map(function(g){return '<div class="item" onclick="go(\'garments\',\''+g.id+'\')"><div><b>'+g.id+'</b> · '+esc(g.product)+' '+esc(g.size)+' '+esc(g.colour)+'<small>'+esc(g.loc||"No location")+'</small></div><span class="pill '+(lowG(g)?"low":"ok")+'">'+g.qty+' '+esc(g.unit)+'</span></div>'}).join(""):'<div class="empty">Nothing here</div>');
+  return '<h2>'+gs.length+' variants</h2>'+(gs.length?gs.map(function(g){return '<div class="item" onclick="go(\'garments\',\''+g.id+'\')"><div><b>'+g.id+'</b> · '+esc(g.product)+' '+esc(g.size)+' '+esc(g.colour)+'<small>'+esc(g.loc||"No location")+(g.price?" · "+money(g.price)+"/"+esc(g.unit):"")+'</small></div><span class="pill '+(lowG(g)?"low":"ok")+'">'+g.qty+' '+esc(g.unit)+'</span></div>'}).join(""):'<div class="empty">Nothing here</div>');
 }
-function saveGar(){var q=parseInt(v("gq"),10)||0;if(!v("gp")){toast("Enter product name",1);return}var id="GAR-"+pad(++db.seq.g,3);db.gar.push({id:id,product:v("gp"),size:v("gs"),colour:v("gc"),qty:q,unit:v("gu"),loc:v("gl"),status:"active"});log("Stock In",id,0,q,"Created "+v("gp")+" "+v("gs")+" "+v("gc"));save();st.form=false;toast("Added "+id);render()}
+function saveGar(){var q=parseInt(v("gq"),10)||0;if(!v("gp")){toast("Enter product name",1);return}var id="GAR-"+pad(++db.seq.g,3);db.gar.push({id:id,product:v("gp"),size:v("gs"),colour:v("gc"),qty:q,unit:v("gu"),price:parseFloat(v("gpr"))||0,loc:v("gl"),status:"active"});log("Stock In",id,0,q,"Created "+v("gp")+" "+v("gs")+" "+v("gc"));save();st.form=false;toast("Added "+id);render()}
 function garDetail(){
   var g=G(st.sel);if(!g){go("garments");return ""}var ed=st.sub==="edit";
-  var h='<div class="card"><h2>'+g.id+' · '+esc(g.product)+(g.status==="archived"?' <span class="pill info">Archived</span>':'')+'</h2><div>'+esc(g.size)+' · '+esc(g.colour)+' · '+esc(g.loc||"No location")+'</div><div style="font-size:28px;font-weight:800;color:var(--pri);margin-top:6px">'+g.qty+' '+esc(g.unit)+'</div></div>';
-  if(g.status==="active")h+='<div class="card"><h2>Stock in / out</h2><label>Quantity ('+esc(g.unit)+')</label><input id="gm" type="number" inputmode="numeric"><label>Note (supplier, customer, order)</label><input id="gn"><div class="row2"><button class="btn" onclick="adj(1)">Stock in</button><button class="btn alt" onclick="adj(-1)">Stock out</button></div></div><div class="card"><h2>Transfer location</h2><input id="tl" list="locs" value="'+esc(g.loc)+'">'+dl()+'<button class="btn alt" onclick="moveG()">Transfer</button></div>';
+  var h='<div class="card"><h2>'+g.id+' · '+esc(g.product)+(g.status==="archived"?' <span class="pill info">Archived</span>':'')+'</h2><div>'+esc(g.size)+' · '+esc(g.colour)+' · '+esc(g.loc||"No location")+'</div><div style="font-size:28px;font-weight:800;color:var(--pri);margin-top:6px">'+g.qty+' '+esc(g.unit)+'</div>'+(g.price?'<div style="font-size:13.5px;margin-top:4px">Price <b>'+money(g.price)+'/'+esc(g.unit)+'</b> · Stock value <b>'+money(gv(g))+'</b></div>':'')+'</div>';
+  if(g.status==="active")h+='<div class="card"><h2>Stock in / out</h2><label>Quantity ('+esc(g.unit)+')</label><input id="gm" type="number" inputmode="numeric"><label>Party / customer (for stock out)</label><input id="gpa" list="parties"><label>Date</label><input id="gdt" type="date" value="'+todayStr()+'"><label>Note (supplier, customer, order)</label><input id="gn">'+dlp()+'<div class="row2"><button class="btn" onclick="adj(1)">Stock in</button><button class="btn alt" onclick="adj(-1)">Stock out</button></div></div><div class="card"><h2>Transfer location</h2><input id="tl" list="locs" value="'+esc(g.loc)+'">'+dl()+'<button class="btn alt" onclick="moveG()">Transfer</button></div><div class="card"><h2>Correct stock</h2><label>Actual quantity ('+esc(g.unit)+')</label><input id="sq" type="number" inputmode="numeric" value="'+g.qty+'"><button class="btn alt" onclick="setQty()">Update quantity</button></div>';
   h+='<div class="card"><h2>QR label</h2>'+qr(g.id)+'</div>';
-  h+='<div class="card"><h2>Edit details</h2>'+(ed?'<label>Product</label><input id="ep" value="'+esc(g.product)+'"><div class="row2"><div><label>Size</label><input id="es" value="'+esc(g.size)+'"></div><div><label>Colour</label><input id="ec" value="'+esc(g.colour)+'"></div></div><button class="btn" onclick="saveEditG()">Save changes</button>':'<button class="btn alt" style="margin:0" onclick="st.sub=\'edit\';render()">Edit product, size, colour</button>')+(g.status==="active"?'<button class="btn red" onclick="archG()">Archive variant</button>':'<button class="btn alt" onclick="restG()">Restore variant</button>')+'</div>';
-  h+='<div class="card"><h2>History</h2>'+db.tx.filter(function(x){return x.item===g.id}).map(txl).join("")+'</div><button class="btn alt" onclick="go(\'garments\')">Back</button>';
+  h+='<div class="card"><h2>Edit details</h2>'+(ed?'<label>Product</label><input id="ep" value="'+esc(g.product)+'"><div class="row2"><div><label>Size</label><input id="es" value="'+esc(g.size)+'"></div><div><label>Colour</label><input id="ec" value="'+esc(g.colour)+'"></div></div><label>Price per unit (₹)</label><input id="epg" type="number" inputmode="decimal" value="'+(g.price||"")+'"><button class="btn" onclick="saveEditG()">Save changes</button>':'<button class="btn alt" style="margin:0" onclick="st.sub=\'edit\';render()">Edit product, size, colour, price</button>')+(g.status==="active"?'<button class="btn red" onclick="archG()">Archive variant</button>':'<button class="btn alt" onclick="restG()">Restore variant</button>')+'<button class="btn red" onclick="askDel()">Delete variant permanently (entered by mistake)</button></div>';
+  h+='<div class="card"><h2>History</h2>'+db.tx.filter(function(x){return x.item===g.id}).map(txe).join("")+'</div><button class="btn alt" onclick="go(\'garments\')">Back</button>';
   return h;
 }
-function adj(d){var g=G(st.sel),q=parseInt(v("gm"),10);if(!(q>0)){toast("Enter quantity",1);return}if(d<0&&q>g.qty){toast("Only "+g.qty+" "+g.unit+" in stock",1);return}g.qty+=d*q;log(d>0?"Stock In":"Stock Out",g.id,0,d*q,v("gn"));save();toast("Saved");render()}
+function adj(d){var g=G(st.sel),q=parseInt(v("gm"),10);if(!(q>0)){toast("Enter quantity",1);return}if(d<0&&q>g.qty){toast("Only "+g.qty+" "+g.unit+" in stock",1);return}var dt=getDate("gdt");if(dt===null)return;g.qty+=d*q;log(d>0?"Stock In":"Stock Out",g.id,0,d*q,v("gn"),r2(q*(g.price||0)),d<0?v("gpa"):"",dt);save();toast("Saved");render()}
 function moveG(){var g=G(st.sel),l=v("tl");if(!l||l===g.loc){toast("Enter a different location",1);return}log("Transfer",g.id,0,0,(g.loc||"?")+" to "+l);g.loc=l;save();toast("Moved");render()}
-function saveEditG(){var g=G(st.sel);g.product=v("ep")||g.product;g.size=v("es");g.colour=v("ec");log("Edit",g.id,0,0,"Details changed");save();st.sub=null;render()}
+function saveEditG(){var g=G(st.sel);g.product=v("ep")||g.product;g.size=v("es");g.colour=v("ec");g.price=parseFloat(v("epg"))||0;log("Edit",g.id,0,0,"Details changed");save();st.sub=null;render()}
 function archG(){ask("Archive this variant? Its history is kept.",function(){var g=G(st.sel);g.status="archived";log("Archived",g.id,0,0,g.qty+" "+g.unit+" remaining");save();go("garments")})}
 function restG(){var g=G(st.sel);g.status="active";log("Restored",g.id,0,0,"");save();render()}
+
+
+
+/* ---------- Welcome, PIN lock, helpers ---------- */
+var unlocked=false,hiddenAt=0;
+function todayStr(){return ts().slice(0,10)}
+function getDate(id){var el=$(id),d=el?el.value:"",t=todayStr();if(!d)return t;if(d>t){toast("Date cannot be in the future",1);return null}return d}
+function dlp(){var o={};db.tx.forEach(function(x){if(x.party)o[x.party]=1});return '<datalist id="parties">'+Object.keys(o).sort().map(function(x){return '<option value="'+esc(x)+'">'}).join("")+'</datalist>'}
+function hash(s){var h=5381,t="cs|"+s;for(var i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return String(h)}
+function gateOn(){return !db.set.welcomed||!!(db.set.pin&&!unlocked)}
+function gate(){
+  var m=$("app");
+  if(!db.set.welcomed){
+    $("nav").innerHTML="";
+    m.innerHTML='<div class="card" style="text-align:center;margin-top:24px"><div style="font-size:46px">🧵</div><h2 style="font-size:24px;margin:8px 0">Welcome to ClothStock</h2><div style="color:var(--mute);font-size:14px;line-height:1.6;margin-bottom:14px">Track every fabric roll and garment in your warehouse. Works offline and your data stays on this phone.</div><div style="text-align:left"><label>Your business name</label><input id="wb" placeholder="e.g. Rama Textiles"></div><button class="btn" onclick="startApp()">Get Started</button><div style="font-size:12px;color:var(--mute);margin-top:14px;text-align:left"><label>Already have a backup file? Restore it</label><input type="file" accept=".json,application/json" onchange="restoreFile(this)"></div></div>';
+    return true;
+  }
+  if(db.set.pin&&!unlocked){
+    $("nav").innerHTML="";
+    m.innerHTML='<div class="card" style="text-align:center;margin-top:24px"><div style="font-size:40px">🔒</div><h2 style="font-size:20px">Enter PIN</h2><input id="lpin" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN" style="text-align:center;font-size:22px;letter-spacing:8px" oninput="if(this.value.length===4)tryUnlock()"><button class="btn" onclick="tryUnlock()">Unlock</button><button class="btn alt" onclick="$(\'fg\').style.display=\'block\'">Forgot PIN?</button><div id="fg" style="display:none;text-align:left;margin-top:12px"><label>Type your business name to remove the PIN</label><input id="lbiz"><button class="btn red" onclick="resetPin()">Remove PIN</button></div></div>';
+    return true;
+  }
+  return false;
+}
+function startApp(){db.set.biz=v("wb");db.set.welcomed=true;save();render()}
+function tryUnlock(){var p=$("lpin").value.trim();if(hash(p)===db.set.pin){unlocked=true;render()}else{toast("Wrong PIN",1);$("lpin").value=""}}
+function resetPin(){var b=(db.set.biz||"").toLowerCase();if(b&&v("lbiz").toLowerCase()===b){delete db.set.pin;unlocked=true;save();toast("PIN removed");render()}else toast("Business name does not match",1)}
+function setPin(){var a=v("pn1"),b=v("pn2");if(!/^\d{4}$/.test(a)){toast("PIN must be 4 digits",1);return}if(a!==b){toast("PINs do not match",1);return}db.set.pin=hash(a);unlocked=true;save();toast("PIN set");render()}
+function rmPin(){ask("Remove the app lock?",function(){delete db.set.pin;save();toast("Lock removed");render()})}
+function lockNow(){unlocked=false;render()}
+function saveBiz(){db.set.biz=v("sbz");save();toast("Saved");render()}
+function bizCard(){return '<div class="card"><h2>Business name</h2><input id="sbz" value="'+esc(db.set.biz||"")+'" placeholder="e.g. Rama Textiles"><button class="btn alt" onclick="saveBiz()">Save name</button></div>'}
+function lockCard(){
+  if(db.set.pin)return '<div class="card"><h2>App lock (PIN)</h2><div style="font-size:13px;color:var(--mute)">Lock is ON. The app asks for the PIN when you open it, or return after 30 seconds away.</div><button class="btn alt" onclick="lockNow()">Lock now</button><button class="btn red" onclick="rmPin()">Remove PIN</button></div>';
+  return '<div class="card"><h2>App lock (PIN)</h2><div style="font-size:13px;color:var(--mute);margin-bottom:6px">Keeps casual viewers out of your stock and prices.</div><label>New 4-digit PIN</label><input id="pn1" type="password" inputmode="numeric" maxlength="4"><label>Repeat PIN</label><input id="pn2" type="password" inputmode="numeric" maxlength="4"><button class="btn" onclick="setPin()">Set PIN</button></div>';
+}
+if(document.addEventListener)document.addEventListener("visibilitychange",function(){if(document.hidden)hiddenAt=Date.now();else if(db.set.pin&&hiddenAt&&Date.now()-hiddenAt>30000){unlocked=false;render()}});
+
+/* ---------- Corrections: edit / delete entries ---------- */
+function TX(i){return db.tx.filter(function(x){return x.i===i})[0]}
+function txe(x){
+  var h=txl(x);
+  if((x.type==="Stock In"||x.type==="Stock Out")&&(x.m||x.p)&&x.i)h=h.replace(/<\/div>$/,'<div style="margin-top:5px"><button class="pill info" style="border:none;min-height:30px" onclick="editTx('+x.i+')">Edit</button> <button class="pill bad" style="border:none;min-height:30px" onclick="delTx('+x.i+')">Delete</button></div></div>');
+  return h;
+}
+function editTx(i){
+  var x=TX(i);if(!x)return;var isM=!!x.m,cur=Math.abs(isM?x.m:x.p);
+  var o=document.createElement("div");o.className="ov";
+  o.innerHTML='<div class="card"><h2>Edit entry</h2><div style="font-size:13px;color:var(--mute);margin-bottom:8px">'+esc(x.type)+' · '+esc(x.item)+' · '+esc(x.t)+'</div><label>Correct quantity ('+(isM?"metres":"units")+')</label><input id="eq" type="number" inputmode="decimal" value="'+cur+'"><label>Date</label><input id="edt" type="date" value="'+esc(x.t.slice(0,10))+'">'+(x.type==="Stock Out"?'<label>Party / customer</label><input id="epa" value="'+esc(x.party||"")+'">':'')+'<label>Note</label><input id="enote" value="'+esc(x.note)+'"><div class="row2"><button class="btn alt" id="n">Cancel</button><button class="btn" id="y">Save</button></div></div>';
+  document.body.appendChild(o);
+  o.querySelector("#n").onclick=function(){o.remove()};
+  o.querySelector("#y").onclick=function(){var nv=parseFloat($("eq").value);if(!(nv>0)){toast("Enter a quantity above zero",1);return}if(applyEdit(x,nv,$("enote").value.trim(),$("epa")?$("epa").value.trim():undefined,$("edt")?$("edt").value:undefined))o.remove()};
+}
+function applyEdit(x,nv,note,party,date){
+  var isM=!!x.m,amt=isM?x.m:x.p,sign=amt>0?1:-1,old=Math.abs(amt),delta=sign*(nv-old),r=R(x.item),g=G(x.item);
+  if(r){
+    var nl=r2(r.len+delta);
+    if(x.type==="Stock In"){var no=r2(r.orig+delta);if(nl<0||no<=0){toast("Not possible: remaining length would be negative",1);return false}r.orig=no;r.len=nl}
+    else{if(nl<0){toast("Not enough fabric left for this change",1);return false}if(nl>r.orig){toast("Remaining cannot exceed original length",1);return false}r.len=nl}
+    x.m=sign*nv;
+  }else if(g){
+    var nq=g.qty+delta;if(nq<0){toast("Stock would go negative",1);return false}g.qty=nq;x.p=sign*nv;
+  }else return false;
+  if(old>0&&x.v)x.v=r2(x.v/old*nv);
+  x.note=note;if(party!==undefined)x.party=party;if(date&&date<=todayStr()&&date!==x.t.slice(0,10)){x.t=date+x.t.slice(10);var rr=R(x.item);if(rr&&x.type==="Stock In")rr.date=date}log("Entry edited",x.item,0,0,x.type+": "+old+" changed to "+nv);save();toast("Entry updated");render();return true;
+}
+function delTx(i){
+  var x=TX(i);if(!x)return;var r=R(x.item),g=G(x.item);
+  if(r&&x.type==="Stock In"){ask("This entry created the roll. Deleting it deletes the whole roll "+r.id+" and its history.",function(){delItem(r.id)});return}
+  ask("Delete this entry and reverse its effect on stock?",function(){
+    var amt=x.m?x.m:x.p;
+    if(r){var nl=r2(r.len-amt);if(nl<0||nl>r.orig){toast("Cannot reverse: stock would become invalid",1);return}r.len=nl}
+    else if(g){var nq=g.qty-amt;if(nq<0){toast("Cannot reverse: stock would go negative",1);return}g.qty=nq}
+    db.tx=db.tx.filter(function(y){return y.i!==x.i});
+    log("Entry deleted",x.item,0,0,x.type+" "+Math.abs(amt)+" removed");save();toast("Entry deleted");render();
+  });
+}
+function delItem(id){
+  db.rolls=db.rolls.filter(function(r){return r.id!==id});db.gar=db.gar.filter(function(g){return g.id!==id});
+  db.tx=db.tx.filter(function(x){return x.item!==id});
+  log("Deleted",id,0,0,"Removed (entered by mistake)");save();toast("Deleted "+id);go(id.indexOf("FAB")===0?"fabric":"garments");
+}
+function askDel(){var id=st.sel;ask("Delete "+id+" and all its history permanently? Use this only for items entered by mistake.",function(){delItem(id)})}
+function setLen(){
+  var r=R(st.sel),n=parseFloat(v("sl"));
+  if(!(n>=0)){toast("Enter metres",1);return}
+  if(n>r.orig){toast("Cannot exceed original "+r.orig+" m. Edit the receive entry in History instead.",1);return}
+  var d=r2(n-r.len);if(!d){toast("Same as current length",1);return}
+  r.len=n;log("Correction",r.id,d,0,"Remaining set to "+n+" m",r2(d*(r.ppm||0)));save();toast("Stock updated");render();
+}
+function setQty(){
+  var g=G(st.sel),n=parseInt(v("sq"),10);
+  if(!(n>=0)){toast("Enter quantity",1);return}
+  var d=n-g.qty;if(!d){toast("Same as current quantity",1);return}
+  g.qty=n;log("Correction",g.id,0,d,"Quantity set to "+n,r2(d*(g.price||0)));save();toast("Stock updated");render();
+}
 
 /* ---------- Verify ---------- */
 function audit(){
@@ -2496,10 +2598,13 @@ function locs(){
 }
 function rep(){
   var days=st.per==="d"?1:st.per==="w"?7:30,from=new Date(Date.now()-(days-1)*864e5),fs=from.getFullYear()+"-"+pad(from.getMonth()+1,2)+"-"+pad(from.getDate(),2);
-  var t=db.tx.filter(function(x){return x.t.slice(0,10)>=fs}),fin=0,fout=0,gin=0,gout=0,adj=0;
-  t.forEach(function(x){if(x.type==="Stock In"){fin+=x.m>0?x.m:0;gin+=x.p>0?x.p:0}else if(x.type==="Stock Out"){fout+=-x.m;gout+=-x.p}else if(x.type==="Audit Adjust")adj++});
+  var t=db.tx.filter(function(x){return x.t.slice(0,10)>=fs}),fin=0,fout=0,gin=0,gout=0,adj=0,vout=0;
+  t.forEach(function(x){if(x.type==="Stock In"){fin+=x.m>0?x.m:0;gin+=x.p>0?x.p:0}else if(x.type==="Stock Out"){fout+=-x.m;gout+=-x.p;vout+=x.v||0}else if(x.type==="Audit Adjust")adj++});
   var h='<div class="seg">'+[["d","Today"],["w","7 days"],["m","30 days"]].map(function(p){return '<button class="'+(st.per===p[0]?"on":"")+'" onclick="st.per=\''+p[0]+'\';render()">'+p[1]+'</button>'}).join("")+'</div>';
-  h+='<div class="grid"><div class="stat"><b>'+r2(fin)+' m</b><span>Fabric received</span></div><div class="stat"><b>'+r2(fout)+' m</b><span>Fabric issued</span></div><div class="stat"><b>'+gin+'</b><span>Garments in</span></div><div class="stat"><b>'+gout+'</b><span>Garments out</span></div></div>';
+  h+='<div class="grid"><div class="stat"><b>'+r2(fin)+' m</b><span>Fabric received</span></div><div class="stat"><b>'+r2(fout)+' m</b><span>Fabric issued</span></div><div class="stat"><b>'+gin+'</b><span>Garments in</span></div><div class="stat"><b>'+gout+'</b><span>Garments out</span></div><div class="stat"><b>'+money(vout)+'</b><span>Value issued</span></div><div class="stat"><b>'+money(totalValue())+'</b><span>Stock value now</span></div></div>';
+  var pm={};t.forEach(function(x){if(x.type==="Stock Out"&&x.party){var o=pm[x.party]=pm[x.party]||{m:0,p:0,v:0};o.m+=-x.m;o.p+=-x.p;o.v+=x.v||0}});
+  var pk=Object.keys(pm).sort(function(a,b){return pm[b].v-pm[a].v});
+  h+='<div class="card"><h2>Party-wise stock out</h2>'+(pk.length?pk.map(function(k){var o=pm[k];return '<div class="item" style="cursor:default"><div><b>'+esc(k)+'</b><small>'+(o.m?r2(o.m)+' m ':'')+(o.p?o.p+' units':'')+'</small></div><span class="pill info">'+money(o.v)+'</span></div>'}).join(""):'<div class="empty">No party names in this period</div>')+'</div>';
   h+='<div class="card"><h2>Movements ('+t.length+')</h2>'+(t.length?t.slice(0,40).map(txl).join(""):'<div class="empty">No movements in this period</div>')+'</div>';
   h+='<div class="card"><h2>Export (CSV, opens in Excel)</h2><button class="btn" onclick="exp(\'stock\')">Download current stock</button><button class="btn alt" onclick="exp(\'tx\')">Download all movements</button></div>'+back();
   return h;
@@ -2507,8 +2612,8 @@ function rep(){
 function csv(rows){return "\ufeff"+rows.map(function(r){return r.map(function(c){c=String(c==null?"":c);return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(",")}).join("\n")}
 function exp(w){
   var rows;
-  if(w==="stock"){rows=[["ID","Type","Name","Colour/Size","Original m","Remaining m / Qty","Unit","Location","Supplier","Status"]];db.rolls.forEach(function(r){rows.push([r.id,"Fabric",r.name,r.colour,r.orig,r.len,"m",r.loc,r.supplier,r.status])});db.gar.forEach(function(g){rows.push([g.id,"Garment",g.product,g.size+" "+g.colour,"",g.qty,g.unit,g.loc,"",g.status])})}
-  else{rows=[["Date","Type","Item","Metres","Units","Note"]];db.tx.forEach(function(x){rows.push([x.t,x.type,x.item,x.m,x.p,x.note])})}
+  if(w==="stock"){rows=[["ID","Type","Name","Colour/Size","Original m","Remaining m / Qty","Unit","Location","Supplier","Status","Price","Value"]];db.rolls.forEach(function(r){rows.push([r.id,"Fabric",r.name,r.colour,r.orig,r.len,"m",r.loc,r.supplier,r.status,r.ppm||0,rv(r)])});db.gar.forEach(function(g){rows.push([g.id,"Garment",g.product,g.size+" "+g.colour,"",g.qty,g.unit,g.loc,"",g.status,g.price||0,gv(g)])})}
+  else{rows=[["Date","Type","Item","Metres","Units","Note","Value","Party"]];db.tx.forEach(function(x){rows.push([x.t,x.type,x.item,x.m,x.p,x.note,x.v||0,x.party||""])})}
   saveFile("clothstock_"+w+"_"+ts().slice(0,10)+".csv",csv(rows));
 }
 async function saveFile(name,data,after){
@@ -2529,11 +2634,11 @@ function bak(){
   return '<div class="card"><h2>Backup</h2><div style="font-size:13px;color:var(--mute)">Last backup: '+esc(lb)+'. All data is stored on this phone only. If you clear browser data or change phones you will lose it, so back up regularly and keep the file in Google Drive or WhatsApp.</div><button class="btn" onclick="doBackup()">Download backup file</button></div><div class="card"><h2>Restore</h2><label>Choose a backup file</label><input type="file" accept=".json,application/json" onchange="restoreFile(this)"><label>Or paste backup text</label><textarea id="rb" rows="3"></textarea><button class="btn red" onclick="restoreText()">Restore from pasted text</button></div>'+back();
 }
 function doBackup(){saveFile("clothstock_backup_"+ts().slice(0,10)+".json",JSON.stringify(db),function(){db.lastBackup=Date.now();save();render()})}
-function applyRestore(txt){ask("Restoring replaces all current data on this phone.",function(){try{var d=JSON.parse(txt);if(!d.rolls||!d.gar||!d.tx)throw 0;db=d;if(!db.set)db.set={lowM:10,lowG:10};save();toast("Restored");go("home")}catch(e){toast("Invalid backup",1)}})}
+function applyRestore(txt){ask("Restoring replaces all current data on this phone.",function(){try{var d=JSON.parse(txt);if(!d.rolls||!d.gar||!d.tx)throw 0;db=d;migrate();if(!db.set)db.set={lowM:10,lowG:10};save();toast("Restored");go("home")}catch(e){toast("Invalid backup",1)}})}
 function restoreFile(el){var f=el.files[0];if(!f)return;var fr=new FileReader();fr.onload=function(){applyRestore(fr.result)};fr.readAsText(f)}
 function restoreText(){applyRestore(v("rb"))}
 function sets(){
-  return '<div class="card"><h2>Low stock limits</h2><label>Fabric roll low when remaining is at or below (m)</label><input id="s1" type="number" value="'+db.set.lowM+'"><label>Garment low when quantity is at or below</label><input id="s2" type="number" value="'+db.set.lowG+'"><button class="btn" onclick="saveSet()">Save limits</button></div><div class="card"><h2>Appearance</h2><div class="row2"><button class="btn alt" style="margin:0" onclick="theme(\'light\')">Light</button><button class="btn alt" style="margin:0" onclick="theme(\'dark\')">Dark</button></div><button class="btn alt" onclick="theme(\'\')">System default</button></div><div class="card"><h2>Danger zone</h2><button class="btn red" onclick="wipe()">Erase all data</button></div>'+back();
+  return bizCard()+lockCard()+'<div class="card"><h2>Low stock limits</h2><label>Fabric roll low when remaining is at or below (m)</label><input id="s1" type="number" value="'+db.set.lowM+'"><label>Garment low when quantity is at or below</label><input id="s2" type="number" value="'+db.set.lowG+'"><button class="btn" onclick="saveSet()">Save limits</button></div><div class="card"><h2>Appearance</h2><div class="row2"><button class="btn alt" style="margin:0" onclick="theme(\'light\')">Light</button><button class="btn alt" style="margin:0" onclick="theme(\'dark\')">Dark</button></div><button class="btn alt" onclick="theme(\'\')">System default</button></div><div class="card"><h2>Danger zone</h2><button class="btn red" onclick="wipe()">Erase all data</button></div>'+back();
 }
 function saveSet(){db.set.lowM=parseFloat(v("s1"))||0;db.set.lowG=parseFloat(v("s2"))||0;save();toast("Saved")}
 function theme(t){try{localStorage.setItem("cs_theme",t)}catch(e){}if(t)document.documentElement.setAttribute("data-theme",t);else document.documentElement.removeAttribute("data-theme")}
@@ -2545,6 +2650,7 @@ var scanStream=null,scanTimer=null;
 function handleCode(c){c=String(c).trim().toUpperCase();closeScan();if(R(c))go("fabric",c);else if(G(c))go("garments",c);else toast("No item found for "+c,1)}
 function closeScan(){if(scanTimer)clearInterval(scanTimer);scanTimer=null;if(scanStream){scanStream.getTracks().forEach(function(t){t.stop()});scanStream=null}var o=$("scanov");if(o)o.remove()}
 async function openScan(){
+  if(gateOn())return;
   var o=document.createElement("div");o.className="ov";o.id="scanov";
   o.innerHTML='<div class="card"><h2>Scan QR / barcode</h2><video id="sv" playsinline muted></video><div id="sm" style="font-size:12.5px;color:var(--mute);margin:6px 0">Starting camera…</div><label>Or type an item ID</label><input id="sid" placeholder="FAB-00001"><button class="btn" onclick="handleCode($(\'sid\').value)">Open item</button><label style="display:block;margin-top:10px">Or take a photo of the label</label><input type="file" accept="image/*" capture="environment" onchange="scanPhoto(this)"><button class="btn alt" onclick="closeScan()">Close</button></div>';
   document.body.appendChild(o);
@@ -2560,6 +2666,7 @@ async function scanPhoto(el){var f=el.files[0];if(!f)return;if(!("BarcodeDetecto
 /* ---------- Shell ---------- */
 var TABS=[["home","Home","▦"],["fabric","Fabric","≣"],["garments","Garments","👕"],["audit","Verify","✓"],["more","More","⋯"]];
 function render(){
+  var g=gate();$("scanbtn").style.display=g?"none":"";$("hsub").textContent=db.set.biz||"Warehouse inventory · works offline";if(g)return;
   var m=$("app");m.innerHTML=st.tab==="home"?home():st.tab==="fabric"?fabric():st.tab==="garments"?garments():st.tab==="audit"?audit():more();
   $("nav").innerHTML=TABS.map(function(t){return '<button class="'+(st.tab===t[0]?"on":"")+'" onclick="go(\''+t[0]+'\')"><b>'+t[2]+'</b>'+t[1]+'</button>'}).join("");
 }
